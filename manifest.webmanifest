@@ -5,8 +5,8 @@
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
-  "orientation": "landscape",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "background_color": "#f3f6fb",
   "theme_color": "#f3f6fb",
   "icons": [

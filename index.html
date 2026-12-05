@@ -412,6 +412,23 @@ body{overflow-y:hidden;overflow-x:auto}
   #wTomorrow{display:none}
   .weather .tip{display:none}
 }
+/* 아이 폰에서 보는 도감 (읽기 전용) */
+body.phone{overflow:auto;min-width:0}
+body.phone #app{display:none}
+.phone-page{min-height:100vh;padding:8px}
+.phone-page .modal{width:100%;max-width:960px;margin:0 auto;max-height:none;box-shadow:0 4px 18px rgba(0,0,0,.08);animation:none}
+.phone-page .modal-body{overflow:visible}
+@media (max-width:600px){
+  .phone-page .cgrid{grid-template-columns:repeat(3,1fr);gap:8px}
+  .phone-page .modal-head h2{font-size:19px}
+  .phone-page .modal-body{padding:10px}
+  .phone-page .dex-tabs{flex-wrap:wrap}
+  .phone-page .dex-tabs button,.phone-page .reg-tabs button{font-size:13px}
+}
+.qr-body{display:flex;flex-direction:column;align-items:center;gap:12px}
+.qr-box{width:min(340px,80vw);aspect-ratio:1;display:grid;place-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px;text-align:center}
+.qr-box svg{width:100%;height:100%}
+.qr-steps{margin:0;padding-left:22px;line-height:1.7;font-size:15px}
 </style>
 </head>
 <body>
@@ -445,7 +462,8 @@ body{overflow-y:hidden;overflow-x:auto}
 <script>
 'use strict';
 /* ================= 고정 데이터 ================= */
-const LS_KEY = 'familyQuest.v3', VOICE_KEY = 'familyQuest.voice';
+const LS_KEY = 'familyQuest.v3', VOICE_KEY = 'familyQuest.voice', PHONE_KEY = 'familyQuest.phone';
+let PHONE_MODE = false;   // 아이 폰에서 QR로 담은 도감만 보는 모드 (읽기 전용)
 const POKE_NAMES = ('이상해씨,이상해풀,이상해꽃,파이리,리자드,리자몽,꼬부기,어니부기,거북왕,캐터피,단데기,버터플,뿔충이,딱충이,독침붕,구구,피죤,피죤투,꼬렛,레트라,' +
 '깨비참,깨비드릴조,아보,아보크,피카츄,라이츄,모래두지,고지,니드런♀,니드리나,니드퀸,니드런♂,니드리노,니드킹,삐삐,픽시,식스테일,나인테일,푸린,푸크린,' +
 '주뱃,골뱃,뚜벅쵸,냄새꼬,라플레시아,파라스,파라섹트,콘팡,도나리,디그다,닥트리오,나옹,페르시온,고라파덕,골덕,망키,성원숭,가디,윈디,발챙이,' +
@@ -544,7 +562,7 @@ function defaultState(){
     }});
   return {
     v:3,
-    settings:{pin:'0000', city:'대전 신탄진', switchHour:14, goal:DEFAULT_GOAL, sound:true, wake:false, praisePts:100, sibBonus:true,
+    settings:{pin:'0000', city:'대전 신탄진', switchHour:14, goal:DEFAULT_GOAL, sound:true, wake:false, autoFull:true, praisePts:100, sibBonus:true,
       tts:{voice:'', pitch:1.15, rate:.95}, phrases:Object.fromEntries(VOICE_SLOTS.map(([k,,t]) => [k,t]))},
     combos:[{id:'wash', name:'씻기 세트 (아침 세수 + 저녁 손발)', pts:200}, {id:'milk', name:'우유 2개 다 먹기', pts:300}],
     kids:[
@@ -591,6 +609,7 @@ function load(){
 }
 let storageWarned = false;
 function save(){
+  if (PHONE_MODE) return;   // 폰에서는 태블릿 기록을 절대 만들지 않아요
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
   catch(e){ if (!storageWarned){ storageWarned = true; toast('⚠️ 이 화면에서는 기록이 저장되지 않아요 (웹 주소로 열어 주세요)'); } }
 }
@@ -974,11 +993,29 @@ $('#bPts').onclick = () => requireParent(() => openPoints(0));
 $('#bCal').onclick = () => openCal();
 $('#bSet').onclick = () => requireParent(openSettings);
 $('#bSound').onclick = () => { state.settings.sound = !state.settings.sound; if (!state.settings.sound) stopVoice(); save(); render(); };
+// 전체화면 + 가로 고정 (가로 고정은 전체화면일 때만 브라우저가 허락해요)
+function goFull(){
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  try {
+    const p = req.call(el, {navigationUI:'hide'});
+    Promise.resolve(p).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+  } catch(e){}
+}
+const isAppFull = () => matchMedia('(display-mode: fullscreen)').matches;
 $('#bFull').onclick = () => {
-  const d = document, el = d.documentElement;
-  if (!d.fullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || (()=>{})).call(el);
+  const d = document;
+  if (!d.fullscreenElement && !d.webkitFullscreenElement) goFull();
   else (d.exitFullscreen || d.webkitExitFullscreen).call(d);
 };
+// 크롬 탭으로 열렸을 때: 화면을 처음 터치하면 자동으로 전체화면 (브라우저는 터치가 있어야 전체화면을 허락해요)
+document.addEventListener('pointerdown', () => {
+  if (PHONE_MODE) return;
+  if (isAppFull()){ screen.orientation?.lock?.('landscape').catch(() => {}); return; }   // 설치한 앱: 이미 전체화면, 가로만 고정
+  if (!state.settings.autoFull) return;
+  if (document.fullscreenElement || document.webkitFullscreenElement) return;
+  goFull();
+}, true);
 
 function toggleTask(i, tid){
   const kid = state.kids[i], ses = viewSes(), p = prog(kid.id, keyFor(ses));
@@ -1381,8 +1418,10 @@ function renderDex(){
         <button data-flt="SP" class="${dexFilter==='SP'?'on':''}">✨ 반짝 ${spCount(kid, R)}/${R.sp.length}</button>
         <button data-flt="own" class="${dexFilter==='own'?'on':''}">${PB} 가진 카드만</button>
       </div>
-      <div class="dex-tip">💡 카드를 누르면 크게 보고 <b>파트너</b>로 정하거나 <b>${esc(sib.name)}</b>에게 선물할 수 있어요 (2장 이상)
-        <button class="btn orange sm" data-xchg>🔄 교환소 (재료 ${dups}장)</button></div>
+      ${PHONE_MODE ? `<div class="dex-tip">📱 <span>태블릿에서 <b>${phoneDate(kid.snapT)}</b>에 담은 도감이에요. 새로 모은 카드는 태블릿 도감의 <b>📱 폰에 담기</b> QR을 다시 찍으면 바뀌어요.</span></div>` : `
+      <div class="dex-tip">💡 카드를 누르면 크게 보고 <b>파트너</b>로 정하거나 ${sib ? `<b>${esc(sib.name)}</b>에게 선물할 수 있어요 (2장 이상)` : '할 수 있어요'}
+        <button class="btn soft sm" data-qr style="margin-left:auto">📱 폰에 담기</button>
+        <button class="btn orange sm" data-xchg style="margin-left:0">🔄 교환소 (재료 ${dups}장)</button></div>`}
       ${dexFilter === 'SP' ? '' : `<div class="cgrid">${R.items.map(p => { const c = kid.col[p.id]||0, own = c > 0;
         const show = dexFilter === 'all' || (dexFilter === 'L' ? p.legend : dexFilter === 'own' ? own : p.r === dexFilter);
         return `
@@ -1401,7 +1440,7 @@ function renderDex(){
           <span class="nm">${own ? esc(spName(s)) : '???'}</span>
         </button>`; }).join('')}</div>` : ''}`;
   m.innerHTML = `
-    <div class="modal-head"><h2>${PB} 포켓몬 카드 도감</h2><button class="x" data-close>✕</button></div>
+    <div class="modal-head"><h2>${PB} ${PHONE_MODE ? esc(kid.name) + '의 ' : ''}포켓몬 카드 도감</h2>${PHONE_MODE ? '' : '<button class="x" data-close>✕</button>'}</div>
     <div class="modal-body">
       <div class="dex-tabs">${state.kids.map((k,j) => `<button class="${j===dexKid?'on':''}" data-dk="${j}" style="${palVars(k.color)}">⚡ ${esc(k.name)} (${curReg(k).name} ${ownedCount(k)}/${curReg(k).items.length})</button>`).join('')}</div>
       ${regTabs}
@@ -1417,6 +1456,7 @@ function renderDex(){
     const fl = e.target.closest('[data-flt]');
     if (fl){ dexFilter = fl.dataset.flt; renderDex(); m.querySelector('.modal-body').scrollTop = 0; return; }
     if (e.target.closest('[data-xchg]')) return openExchange();
+    if (e.target.closest('[data-qr]')) return openPhoneQR(kid);
     const c = e.target.closest('[data-id]'); if (c) return openDetail(+c.dataset.id, null);
     const s = e.target.closest('[data-sp]'); if (s) return openDetail(null, s.dataset.sp);
   };
@@ -1440,9 +1480,9 @@ function openDetail(id, spk){
         <div style="font-weight:700;color:var(--muted)">${c}장 가지고 있어요</div>
         ${fam.length > 1 ? `<div class="evo">${fam.map((fid,j) => { const own = kid.col[fid] > 0; return `${j ? '<span class="arr">▶</span>' : ''}<div class="e"><img src="${artImg(fid)}" class="${own?'':'sil'}" style="${own?'':'filter:brightness(0) opacity(.15)'}" alt=""><span>${own ? esc(poke(fid).name) : '???'}</span></div>`; }).join('')}</div>
           <div class="hint" style="margin:0">${kid.bonus.includes(fam.join('-')) ? '🌟 진화 세트 완성! (보너스 받음)' : '진화 세트를 모두 모으면 보너스 티켓!'}</div>` : '<div class="hint" style="margin:10px 0 0">진화하지 않는 포켓몬이에요</div>'}
-        <div class="acts">
+        <div class="acts">${PHONE_MODE ? '' : `
           ${sp ? '' : `<button class="btn primary" data-a="partner" ${isP?'disabled':''}>${isP ? '⭐ 지금 내 파트너예요' : '⭐ 파트너로 정하기'}</button>`}
-          ${canGift ? `<button class="btn soft" data-a="gift">💝 ${esc(sib.name)}에게 1장 선물하기</button>` : `<div class="hint" style="margin:4px 0 0">2장 이상 모으면 ${esc(sib ? sib.name : '')}에게 선물할 수 있어요</div>`}
+          ${canGift ? `<button class="btn soft" data-a="gift">💝 ${esc(sib.name)}에게 1장 선물하기</button>` : `<div class="hint" style="margin:4px 0 0">2장 이상 모으면 ${esc(sib ? sib.name : '')}에게 선물할 수 있어요</div>`}`}
         </div>
       </div>
     </div></div>`);
@@ -1461,6 +1501,98 @@ function openDetail(id, spk){
       confetti(40); tone([784,988,1175],.1); toast(`💝 ${sib.name}에게 ${nm} 카드를 선물했어요! 최고야!`);
     }
   };
+}
+
+/* ================= 폰에 도감 담기 (QR) ================= */
+// 태블릿 도감을 링크 하나로 압축해요. 서버로 보내지 않고, 링크 안에 카드 개수만 들어가요.
+const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+function dexSnap(kid){
+  const cnt = n => Math.min(35, Math.max(0, n||0)).toString(36);   // 한 글자에 0~35장
+  return {i:kid.id, n:kid.name, c:kid.color, r:kid.region, b:kid.badges, p:kid.partner||0,
+    col: ALL_ITEMS.map(p => cnt(kid.col[p.id])).join('').replace(/0+$/,''),
+    sp: ALL_SP.map(s => cnt(kid.spc[s.k])).join('').replace(/0+$/,'')};
+}
+function dexLink(kid){
+  const j = JSON.stringify({v:1, t:Date.now(), k:dexSnap(kid)});
+  return location.origin + location.pathname + '#dex=' + b64u(new TextEncoder().encode(j));
+}
+function loadQRLib(){
+  if (window.qrcode) return Promise.resolve();
+  return new Promise((ok, bad) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+    s.onload = ok; s.onerror = bad; document.head.appendChild(s);
+  });
+}
+async function openPhoneQR(kid){
+  const url = dexLink(kid);
+  const ov = openModal(`<div class="modal md" style="${palVars(kid.color)}">
+    <div class="modal-head"><h2>📱 ${esc(kid.name)} 도감을 폰에 담기</h2><button class="x" data-close>✕</button></div>
+    <div class="modal-body qr-body">
+      <div class="qr-box">QR 만드는 중…</div>
+      <ol class="qr-steps">
+        <li>폰의 <b>카메라</b>로 QR을 찍고, 뜨는 링크를 눌러요.</li>
+        <li>폰에 <b>지금 도감 그대로</b> 담겨요. (보기만 할 수 있어요)</li>
+        <li>폰 크롬 메뉴 ⋮ → <b>홈 화면에 추가</b> 하면 앱처럼 바로 열려요.</li>
+        <li>카드를 새로 모으면 여기서 QR을 <b>다시 찍으면</b> 바뀌어요.</li>
+      </ol>
+      <div class="qr-acts"><button class="btn soft" data-share>🔗 링크 보내기</button></div>
+    </div></div>`);
+  ov.querySelector('[data-share]').onclick = async () => {
+    try {
+      if (navigator.share){ await navigator.share({title:`${kid.name} 포켓몬 카드 도감`, url}); return; }
+      await navigator.clipboard.writeText(url); toast('🔗 링크를 복사했어요. 카톡 등에 붙여 넣어 보내요');
+    } catch(e){}
+  };
+  try {
+    await loadQRLib();
+    const q = qrcode(0, 'L'); q.addData(url); q.make();
+    ov.querySelector('.qr-box').innerHTML = q.createSvgTag({cellSize:4, margin:4, scalable:true});
+  } catch(e){
+    ov.querySelector('.qr-box').innerHTML = '<p class="hint">인터넷이 연결되어야 QR을 만들 수 있어요.<br>아래 <b>링크 보내기</b>로 보내도 돼요.</p>';
+  }
+}
+const phoneDate = t => { const d = new Date(t||0); return `${d.getMonth()+1}월 ${d.getDate()}일 ${d.getHours()}:${pad(d.getMinutes())}`; };
+// 폰 모드인지 판단: QR 링크로 들어왔거나, 이 기기에 태블릿 기록 없이 폰 도감만 있을 때
+function detectPhone(){
+  let saved = null, hasMain = false;
+  try { saved = JSON.parse(localStorage.getItem(PHONE_KEY) || 'null'); hasMain = !!localStorage.getItem(LS_KEY); } catch(e){}
+  const m = location.hash.match(/^#dex=([\w-]+)/);
+  if (m){
+    try {
+      const d = JSON.parse(new TextDecoder().decode(unb64u(m[1])));
+      if (d.v === 1 && d.k && d.k.i){
+        saved = saved && saved.kids ? saved : {kids:{}};
+        const old = saved.kids[d.k.i];
+        if (!old || (old.t||0) <= d.t) saved.kids[d.k.i] = {...d.k, t:d.t};
+        saved.last = d.k.i;
+        try { localStorage.setItem(PHONE_KEY, JSON.stringify(saved)); } catch(e){}
+      }
+    } catch(e){}
+    history.replaceState(null, '', location.pathname + location.search);
+    return saved && saved.kids ? saved : null;
+  }
+  return !hasMain && saved && saved.kids && Object.keys(saved.kids).length ? saved : null;
+}
+function startPhone(saved){
+  PHONE_MODE = true;
+  state = defaultState();
+  const snaps = Object.values(saved.kids).sort((a,b) => String(a.i).localeCompare(String(b.i)));
+  state.kids = snaps.map(s => {
+    const k = {id:s.i, name:s.n, color:s.c, region:REGIONS.some(R => R.key === s.r) ? s.r : 'kanto', badges:s.b||[], partner:s.p||0,
+      col:{}, spc:{}, bonus:[], inbox:0, snapT:s.t};
+    ALL_ITEMS.forEach((p,j) => { const n = parseInt(s.col[j]||'0', 36); if (n) k.col[p.id] = n; });
+    ALL_SP.forEach((q,j) => { const n = parseInt(s.sp[j]||'0', 36); if (n) k.spc[q.k] = n; });
+    return k;
+  });
+  document.body.classList.add('phone');
+  document.title = '포켓몬 카드 도감';
+  dexKid = Math.max(0, state.kids.findIndex(k => k.id === saved.last));
+  dexFilter = 'all'; dexReg = state.kids[dexKid].region;
+  dexOv = document.createElement('div'); dexOv.className = 'phone-page'; dexOv.innerHTML = '<div class="modal"></div>';
+  document.body.appendChild(dexOv);
+  renderDex();
 }
 
 /* ================= 교환소 ================= */
@@ -1595,6 +1727,7 @@ function renderSettings(){
     <section><h3>🌤 기본 설정</h3>
       <div class="row"><label>날씨 지역</label><select data-s="city">${Object.keys(CITIES).map(c => `<option ${d.settings.city===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="row"><label>저녁 시작</label><select data-s="switchHour">${[10,11,12,13,14,15,16,17,18].map(h => `<option value="${h}" ${+d.settings.switchHour===h?'selected':''}>${h}시부터 저녁 퀘스트</option>`).join('')}</select></div>
+      <div class="row"><label>자동 전체화면</label><select data-s="autoFull"><option value="1" ${d.settings.autoFull?'selected':''}>켜기 (화면을 처음 터치하면 전체화면 + 가로 고정)</option><option value="0" ${!d.settings.autoFull?'selected':''}>끄기</option></select></div>
       <div class="row"><label>목표 선물</label><input data-s="goal" value="${esc(d.settings.goal)}" maxlength="60"></div>
       <p class="hint" style="margin:-2px 0 8px">어느 지역이든 다 모으면 축하 화면에 이 목표 선물을 보여 줘요. 모은 카드는 사라지지 않고 다음 지역이 열려요.<br>'모으는 지역'은 보통 자동으로 바뀌어요 (테스트할 때만 직접 바꾸세요).</p>
       <div class="row"><label>부모 PIN</label><input data-s="pin" value="${esc(d.settings.pin)}" inputmode="numeric" maxlength="4" style="max-width:120px"></div>
@@ -1630,7 +1763,7 @@ function renderSettings(){
     if (t.dataset.tts){ d.settings.tts[t.dataset.tts] = t.dataset.tts === 'voice' ? t.value : +t.value; if (t.type === 'range') t.nextElementSibling.textContent = (+t.value).toFixed(2); }
     if (t.dataset.s){
       const s = t.dataset.s;
-      d.settings[s] = s === 'switchHour' || s === 'praisePts' ? +t.value : s === 'sibBonus' ? t.value === '1' : t.value;
+      d.settings[s] = s === 'switchHour' || s === 'praisePts' ? +t.value : s === 'sibBonus' || s === 'autoFull' ? t.value === '1' : t.value;
     }
   };
   // 미리 듣기는 저장 전 설정(draft)으로
@@ -1801,19 +1934,24 @@ async function setWake(on){
 function updWake(){ const b = $('#bWake'); b.classList.toggle('on', !!wakeLock); b.textContent = wakeLock ? '💡 켜짐 유지 중' : '💡 화면 켜짐'; }
 $('#bWake').onclick = () => setWake(!wakeLock);
 document.addEventListener('visibilitychange', () => {
+  if (PHONE_MODE) return;
   if (document.visibilityState === 'visible'){ tick(); if (state.settings.wake && !wakeLock) setWake(true); }
 });
 
 /* ================= 시작 ================= */
-load();
-// 브라우저가 저장 공간이 부족할 때 이 사이트 기록을 마음대로 지우지 않도록 요청 (지원하는 브라우저만)
-try { navigator.storage?.persist?.(); } catch(e){}
-tick();
-maybeCelebrate();
-setInterval(tick, 10e3);
-loadWeather();
-setInterval(loadWeather, 30*60e3);
-if (state.settings.wake) setWake(true);
+const phoneData = detectPhone();
+if (phoneData) startPhone(phoneData);   // 아이 폰: 도감만 보기
+else {
+  load();
+  // 브라우저가 저장 공간이 부족할 때 이 사이트 기록을 마음대로 지우지 않도록 요청 (지원하는 브라우저만)
+  try { navigator.storage?.persist?.(); } catch(e){}
+  tick();
+  maybeCelebrate();
+  setInterval(tick, 10e3);
+  loadWeather();
+  setInterval(loadWeather, 30*60e3);
+  if (state.settings.wake) setWake(true);
+}
 </script>
 </body>
 </html>
