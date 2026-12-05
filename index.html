@@ -1418,7 +1418,7 @@ function renderDex(){
         <button data-flt="SP" class="${dexFilter==='SP'?'on':''}">✨ 반짝 ${spCount(kid, R)}/${R.sp.length}</button>
         <button data-flt="own" class="${dexFilter==='own'?'on':''}">${PB} 가진 카드만</button>
       </div>
-      ${PHONE_MODE ? `<div class="dex-tip">📱 <span>태블릿에서 <b>${phoneDate(kid.snapT)}</b>에 담은 도감이에요. 새로 모은 카드는 태블릿 도감의 <b>📱 폰에 담기</b> QR을 다시 찍으면 바뀌어요.</span></div>` : `
+      ${PHONE_MODE ? `<div class="dex-tip"><span>📱 태블릿에서 <b>${phoneDate(kid.snapT)}</b>에 담은 도감이에요. 새로 모은 카드는 태블릿 도감의 <b>📱 폰에 담기</b> QR을 다시 찍으면 바뀌어요.</span></div>` : `
       <div class="dex-tip">💡 카드를 누르면 크게 보고 <b>파트너</b>로 정하거나 ${sib ? `<b>${esc(sib.name)}</b>에게 선물할 수 있어요 (2장 이상)` : '할 수 있어요'}
         <button class="btn soft sm" data-qr style="margin-left:auto">📱 폰에 담기</button>
         <button class="btn orange sm" data-xchg style="margin-left:0">🔄 교환소 (재료 ${dups}장)</button></div>`}
