@@ -3,6 +3,7 @@
   "short_name": "우리집 퀘스트",
   "description": "아이들 아침·저녁 루틴 체크리스트",
   "lang": "ko",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

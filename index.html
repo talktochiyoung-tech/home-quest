@@ -1953,6 +1953,7 @@ else {
   setInterval(loadWeather, 30*60e3);
   if (state.settings.wake) setWake(true);
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
