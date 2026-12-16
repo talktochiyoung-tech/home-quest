@@ -1033,6 +1033,23 @@ function toggleTask(i, tid){
   }
 }
 
+/* ================= 영단어 탐험대 연결 ================= */
+// 같은 주소라서 영단어 탐험대 기록을 읽을 수 있어요. 오늘 영단어 미션을 다 끝냈으면 '영어 단어' 할 일을 자동으로 체크해요.
+const isWordTask = t => /영어\s*단어|영단어/.test(t.t);
+function syncWordQuest(){
+  let wq = null; try { wq = JSON.parse(localStorage.getItem('wordquest_v1') || 'null'); } catch(e){ return; }
+  const L = wq && wq.log && wq.log[today()];
+  if (!L || !(L.allDone || L.ok)) return;
+  let n = 0;
+  state.kids.forEach(kid => ['morning', 'evening'].forEach(ses => {
+    const t = visTasks(kid, ses).find(isWordTask); if (!t) return;
+    const p = prog(kid.id, keyFor(ses));
+    if (p.approved || p.rest.includes(t.id) || p.done.includes(t.id) || (p.wqAuto || []).includes(today())) return;
+    p.done.push(t.id); p.wqAuto = [today()]; n++;   // 한 번만 자동 체크 (부모님이 다시 풀면 그대로 둬요)
+  }));
+  if (n){ save(); render(); toast("🔤 영단어 탐험대 미션 완료! '영어 단어'를 체크했어요", 3500); }
+}
+
 /* ================= 부모 잠금 (매번 비밀번호) ================= */
 function requireParent(fn){
   let code = '';
@@ -1883,6 +1900,7 @@ document.addEventListener('pointerup', () => {
 function tick(){
   const d = new Date();
   checkWeeklyBackup();
+  syncWordQuest();
   $('#cDate').textContent = `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`;
   $('#cTime').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const k = keyFor(curSession());
