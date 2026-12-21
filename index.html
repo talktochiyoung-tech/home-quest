@@ -599,6 +599,12 @@ function load(){
     if (!k.titlePos) k.titlePos = (k.id === 'b' && k.title === '공주님') ? 'after' : 'before';
     k.tasks = k.tasks || {morning:[], evening:[]};
     ['morning','evening'].forEach(s => (k.tasks[s] = k.tasks[s] || []).forEach(t => { t.days = t.days || 'all'; t.pts = +t.pts || 0; t.combo = t.combo || ''; }));
+    // 영단어 탐험대가 아침·저녁으로 나뉘었어요: 아침에 '영어 단어'가 있으면 저녁(평일)에도 한 번 넣어 줘요
+    if (!k.wqEvening){
+      k.wqEvening = true;
+      const am = k.tasks.morning.find(isWordTask);
+      if (am && !k.tasks.evening.some(isWordTask)) k.tasks.evening.push(T(am.e || '🔤', '영어 단어', {days:'weekday'}));
+    }
   });
   state.prog = state.prog || {}; state.awards = state.awards || {};
   // 달력이 생기기 전 기록(최근 14일)도 달력에 옮겨요
@@ -1038,10 +1044,14 @@ function toggleTask(i, tid){
 const isWordTask = t => /영어\s*단어|영단어/.test(t.t);
 function syncWordQuest(){
   let wq = null; try { wq = JSON.parse(localStorage.getItem('wordquest_v1') || 'null'); } catch(e){ return; }
-  const L = wq && wq.log && wq.log[today()];
-  if (!L || !(L.allDone || L.ok)) return;
+  if (!wq || !wq.log) return;
+  // 영단어 탐험대 기록: 아침 미션(주말 테스트 포함)은 '날짜', 저녁 미션은 '날짜~pm'
+  const fin = L => !!(L && (L.allDone || L.ok));
+  const doneBy = {morning: fin(wq.log[today()]), evening: fin(wq.log[today() + '~pm'])};
+  if (!doneBy.morning && !doneBy.evening) return;
   let n = 0;
   state.kids.forEach(kid => ['morning', 'evening'].forEach(ses => {
+    if (!doneBy[ses]) return;
     const t = visTasks(kid, ses).find(isWordTask); if (!t) return;
     const p = prog(kid.id, keyFor(ses));
     if (p.approved || p.rest.includes(t.id) || p.done.includes(t.id) || (p.wqAuto || []).includes(today())) return;
